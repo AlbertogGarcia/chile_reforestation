@@ -3,6 +3,7 @@ library(fixest)
 library(sf)
 library(kableExtra)
 library(modelsummary)
+library(dotwhisker)
 library(here)
 library(ggplot2)
 library(ggpubr)
@@ -10,6 +11,13 @@ library(janitor)
 library(systemfit)
 library(data.table)
 library(car)
+
+# remotes::install_version(
+#   "modelsummary",
+#   version = "1.3.0",
+#   repos = "https://cran.r-project.org"
+# )
+packageVersion("modelsummary") 
 
 clean_data_dir <- here::here(my_data_dir, "data", "native_forest_law", "cleaned_output")
 
@@ -23,13 +31,11 @@ palette <- list("white" = "#FAFAFA",
                 "dark_green" = "#496F5D",
                 "gold" = "#DAA520",
                 "brown" = "#613104")
-
+#dollar_per_utm <- 36679 * 0.0010274427
 
 matched_data_long <- readRDS(paste0(clean_data_dir, "/matched_data_long.rds"))%>%
   mutate(post = ifelse(treat == 1 & Year >= first.treat, 1, 0),
-         intensity = ifelse(treat == 1, rptpre_superficie_bonificada/rptpre_superficie_predial, 0),
-         extension = ifelse(extensionista == 0 | is.na(extensionista), 0, 1),
-         subclass = as.character(subclass)) %>%
+         intensity = ifelse(treat == 1, rptpre_superficie_bonificada/rptpre_superficie_predial, 0)) %>%
   group_by(subclass, control_contest) %>% filter(!max(intensity, na.rm = T)>1) %>% ungroup
 
 intensity_avg <- matched_data_long %>%
@@ -53,15 +59,11 @@ summary(twfe_trees_smallholder, vcov = ~property_ID)
 twfe_trees_other <- feols(Trees ~ treat : post : intensity| Year + property_ID, data = matched_data_long %>% filter(control_contest == "Otros Interesados"))
 summary(twfe_trees_other, vcov = ~property_ID)
 
+twfe_trees_contest <- feols(Trees ~ treat:post:intensity + treat:post:intensity:`control_contest`| Year + property_ID, data = matched_data_long)
+summary(twfe_trees_contest, vcov = ~property_ID)
+
 twfe_trees_binary <- feols(Trees ~ treat : post | Year + property_ID, data = matched_data_long)
 summary(twfe_trees_binary, vcov = ~property_ID)
-
-twfe_trees_ext <- feols(Trees ~ treat:post:intensity + treat:post:intensity:`control_contest` + treat:post:intensity:extension| Year + property_ID, data = matched_data_long)
-summary(twfe_trees_ext, vcov = ~property_ID)
-
-twfe_trees_contests <- feols(Trees ~ treat:post:intensity + treat:post:intensity:`control_contest` | Year + property_ID, data = matched_data_long,
-                             vcov = ~property_ID)
-summary(twfe_trees_contests)
 
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 ##### Grassland
@@ -75,9 +77,9 @@ summary(twfe_grassland_smallholder, vcov = ~property_ID)
 twfe_grassland_other <- feols(Grassland ~ treat : post : intensity| Year + property_ID, data = matched_data_long %>% filter(control_contest == "Otros Interesados"))
 summary(twfe_grassland_other, vcov = ~property_ID)
 
-twfe_grassland_contests <- feols(Grassland ~ treat:post:intensity + treat:post:intensity:`control_contest` | Year + property_ID, data = matched_data_long,
-                                 vcov = ~property_ID)
-summary(twfe_grassland_contests)
+twfe_grassland_contest <- feols(Grassland ~ treat:post:intensity + treat:post:intensity:`control_contest`| Year + property_ID, data = matched_data_long)
+summary(twfe_grassland_contest, vcov = ~property_ID)
+
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 ##### Crop
 
@@ -90,27 +92,24 @@ summary(twfe_crop_smallholder, vcov = ~property_ID)
 twfe_crop_other <- feols(Crop ~ treat : post : intensity| Year + property_ID, data = matched_data_long %>% filter(control_contest == "Otros Interesados"))
 summary(twfe_crop_other, vcov = ~property_ID)
 
-twfe_crop_contests <- feols(Crop ~ treat:post:intensity + treat:post:intensity:`control_contest` | Year + property_ID, data = matched_data_long,
-                            vcov = ~property_ID)
-summary(twfe_crop_contests)
-
-
+twfe_crop_contest <- feols(Crop ~ treat:post:intensity + treat:post:intensity:`control_contest`| Year + property_ID, data = matched_data_long)
+summary(twfe_crop_contest, vcov = ~property_ID)
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 ##### Jointly testing whether smallholders are distinct from other interested
 
-matched_data_longer <- matched_data_long %>%
-  mutate(treated = treat*post*intensity) %>%
-  pivot_longer(cols = c("Trees", "Grassland", "Crop"), names_to = "LU_outcome", values_to = "y")
-
-est <- feols(y ~ LU_outcome + LU_outcome:(treated * control_contest) | Year + property_ID, 
-             vcov = ~property_ID,
-             data = matched_data_longer)
-coef(est)
-linearHypothesis(est, c(
-  "LU_outcomeTrees:treated:control_contestPequeños Propietarios = 0",
-  "LU_outcomeGrassland:treated:control_contestPequeños Propietarios = 0",
-  "LU_outcomeCrop:treated:control_contestPequeños Propietarios = 0"
-))
+# matched_data_longer <- matched_data_long %>%
+#   mutate(treated = treat*post*intensity) %>%
+#   pivot_longer(cols = c("Trees", "Grassland", "Crop"), names_to = "LU_outcome", values_to = "y")
+# 
+# est <- feols(y ~ LU_outcome + LU_outcome:(treated * control_contest) | Year + property_ID, 
+#              vcov = ~property_ID,
+#              data = matched_data_longer)
+# coef(est)
+# linearHypothesis(est, c(
+#   "LU_outcomeTrees:treated:control_contestPequeños Propietarios = 0",
+#   "LU_outcomeGrassland:treated:control_contestPequeños Propietarios = 0",
+#   "LU_outcomeCrop:treated:control_contestPequeños Propietarios = 0"
+# ))
 
 ## Results: The joint Wald test indicates that the interaction term is statistically significant across the three outcomes \chi^2(3)=9.73, p=0.02104
 # suggesting that the treatment effect varies between the two contests
@@ -150,7 +149,8 @@ rows <- tribble(~term, ~`(1)`, ~`(2)`, ~`(3)`, ~`(4)`, ~`(5)`, ~`(6)`,
   as.data.frame()
 
 f1 <- function(x) format(round(x, 5), big.mark=",")
-options("modelsummary_format_numeric_latex" = "plain")
+#options("modelsummary_format_numeric_latex" = "plain")
+
 modelsummary(models_contest,
              output="latex",
              title = '\\label{tab:twfe-contest}Estimates of subsidy impact across Smallholder and Other Interested Parties contests',
@@ -163,12 +163,12 @@ modelsummary(models_contest,
              , notes = "Standard errors are clustered at the property level."
 )%>%
   kable_styling(latex_options = c("hold_position"))%>%
-  add_header_above(c("Outcome" = 1, "Tree cover" = 1, "Crop" = 1, "Grassland" = 1, "Tree cover" = 1, "Crop" = 1, "Grassland" = 1))%>%
+  add_header_above(c("Outcome" = 1, "Forest" = 1, "Crop" = 1, "Grassland" = 1, "Forest" = 1, "Crop" = 1, "Grassland" = 1))%>%
   add_header_above(c(" " = 1, "Smallholders" = 3, "Other Interested Parties" = 3))%>%
   kableExtra::save_kable(paste0(here("analysis_main", "results"), "/twfe_contest_table.tex"))
 
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-###############  regression table for all properties and then noncompliers
+###############  regression table for all participants and then noncompliers
 
 models_compliers = list("(1)" = twfe_trees_all,
               "(2)" = twfe_crop_all,
@@ -207,12 +207,12 @@ modelsummary(models_compliers,
              , notes = "Standard errors are clustered at the property level."
 )%>%
   kable_styling(latex_options = c("hold_position"))%>%
-  add_header_above(c("Outcome" = 1, "Tree cover" = 1, "Crop" = 1, "Grassland" = 1, "Tree cover" = 1, "Crop" = 1, "Grassland" = 1))%>%
+  add_header_above(c("Outcome" = 1, "Forest" = 1, "Crop" = 1, "Grassland" = 1, "Forest" = 1, "Crop" = 1, "Grassland" = 1))%>%
   add_header_above(c(" " = 1, "All compliers" = 3, "Noncompliers" = 3))%>%
   kableExtra::save_kable(paste0(here("analysis_main", "results"), "/twfe_compliers_table.tex"))
 
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-############### alternative regression table including comparison of smallholders and other interested parties within same specification
+############### alternative regression table including within-specification comparison of smallholders and other interested parties
 
 models_contest_alt = list("(1)" = twfe_trees_smallholder,
                       "(2)" = twfe_crop_smallholder,
@@ -220,9 +220,9 @@ models_contest_alt = list("(1)" = twfe_trees_smallholder,
                       "(4)" = twfe_trees_other,
                       "(5)" = twfe_crop_other,
                       "(6)" = twfe_grassland_other,
-                      "(7)" = twfe_trees_contests,
-                      "(8)" = twfe_crop_contests,
-                      "(9)" = twfe_grassland_contests
+                      "(7)" = twfe_trees_contest,
+                      "(8)" = twfe_crop_contest,
+                      "(9)" = twfe_grassland_contest
 )
 
 rows <- tribble(~term, ~`(1)`, ~`(2)`, ~`(3)`, ~`(4)`, ~`(5)`, ~`(6)`, ~`(7)`, ~`(8)`, ~`(9)`,
@@ -247,14 +247,13 @@ modelsummary(models_contest_alt,
              , linesep = c("", "\\addlinespace", "", "", "", "", "")
 )%>%
   kable_styling(latex_options = c("hold_position"))%>%
-  add_header_above(c("Outcome" = 1, "Tree cover" = 1, "Crop" = 1, "Grassland" = 1, "Tree cover" = 1, "Crop" = 1, "Grassland" = 1, "Tree cover" = 1, "Crop" = 1, "Grassland" = 1))%>%
+  add_header_above(c("Outcome" = 1, "Forest" = 1, "Crop" = 1, "Grassland" = 1, "Forest" = 1, "Crop" = 1, "Grassland" = 1, "Forest" = 1, "Crop" = 1, "Grassland" = 1))%>%
   add_header_above(c(" " = 1, "Smallholders" = 3, "Other Interested Parties" = 3, "All" = 3))%>%
   kableExtra::save_kable(paste0(here("analysis_main", "results"), "/twfe_contest_table_alternate.tex"))
 
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 ###############  Spec chart
 
-library(dotwhisker)
 tidy_models <- twfe_trees_smallholder %>% tidy(vcov = ~property_ID) %>% mutate(group = "Smallholders", outcome = "Tree cover") 
 tidy_models <- twfe_grassland_smallholder %>% tidy(vcov = ~property_ID) %>% mutate(group = "Smallholders", outcome = "Grassland")  %>% rbind(tidy_models)
 tidy_models <- twfe_crop_smallholder %>% tidy(vcov = ~property_ID) %>% mutate(group = "Smallholders", outcome = "Crop") %>% rbind(tidy_models)
@@ -299,6 +298,7 @@ scale_fill_manual(values = c(palette$green, palette$gold, palette$brown), name =
 spec_chart
 
 ggsave(plot = spec_chart, paste0(here("analysis_main", "figs"), "/spec_chart_DIDcontinuous.png"), width = 7, height = 5)
+ggsave(plot = spec_chart, paste0(here("analysis_main", "figs_pdf"), "/spec_chart_DIDcontinuous.pdf"), width = 7, height = 5)
 
 #%%%%%
 ### Same for overall results
@@ -312,7 +312,7 @@ plot_models_ovr <- tidy_models_ovr %>%
  # select(-term)%>%
   rename(model = outcome)
 
-
+library(dotwhisker)
 spec_chart_ovr <- dwplot(plot_models_ovr,
                          whisker_args = list(size = 1,
                                              aes(colour = model)),
@@ -349,111 +349,220 @@ spec_chart_ovr
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 ##### Results table for comparisons w/ staggered DID estimator
 
-staggeredDID_results <- readRDS(here("analysis_main", "results", "staggeredDID_results.rds"))%>%
-  filter(outcome == "Trees", group == "all")
+# staggeredDID_results <- readRDS(here("analysis_main", "results", "staggeredDID_results.rds"))%>%
+#   filter(outcome == "Trees", group == "all")
+# 
+# continuous_twfe_sum <- summary(twfe_trees_all, vcov = ~property_ID)
+# binary_twfe_sum <- summary(twfe_trees_binary, vcov = ~property_ID)
+# 
+# 
+# comp_results <- data.frame("Model" = c("Continuous TWFE", "TWFE", "Staggered DID"),
+#                            "PostxIntensity" = c(continuous_twfe_sum$coefficients, NA, NA),
+#                            "se1" = c(continuous_twfe_sum$se, NA, NA),
+#                            "Post" = c(NA, binary_twfe_sum$coefficients, staggeredDID_results$ATT),
+#                            "se2" = c(NA, binary_twfe_sum$se, staggeredDID_results$se),
+#                            "pre-treat" = trees_all, 
+#                            "Nprop" = length(unique(matched_data_long$property_ID))
+# )%>% 
+#   mutate_at(vars(se1, se2), ~ ifelse(!is.na(.), paste0("(", round(., digits = 5), ")    "), " ")) %>%
+#   mutate_at(vars(PostxIntensity, Post), ~ ifelse(!is.na(.), paste0(round(., digits = 6), "***"), " ")) %>%
+#   t()%>%
+#   row_to_names(row_number = 1) %>%
+#   as.data.frame()
+# 
+# row.names(comp_results) <- c("Post x Intensity", " ", "Post", "  ", "Pre-treat mean", "N properties")
+# 
+# kable(comp_results,
+#       format = "latex",
+#       booktabs = T,
+#       caption = "Estimates of the impact of Native Forest Law subsidy payments by estimator",
+#      # col.names = NULL,
+#       align = c("l", "c", "c", "c"),
+#       label = "estimator-comp-table"
+# )%>%
+#  # collapse_rows(columns = 1)%>%
+#   kableExtra::row_spec(4, hline_after = TRUE)%>%
+#   #add_header_above(c(" " = 1, "Outcome" = 3))%>%
+#   footnote(general = "* p<0.1, ** p<0.05, *** p<0.01; standard errors clustered at property level")%>%
+#   kable_styling(latex_options = c("hold_position"))%>%
+#   kableExtra::save_kable(here("analysis_main", "results", "estimator_comparison.tex"))
 
-continuous_twfe_sum <- summary(twfe_trees_all, vcov = ~property_ID)
-binary_twfe_sum <- summary(twfe_trees_binary, vcov = ~property_ID)
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+###############  Credit access and poverty interaction models
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+colnames(matched_data_long %>% select(contains("pct_")))
+
+matched_data_long <- matched_data_long %>%
+  mutate(c_cpov_pct_2007 = cpov_pct_2007 - mean(cpov_pct_2007, na.rm = TRUE),
+         c_dollars_ha = dollars_ha - mean(dollars_ha, na.rm = TRUE),
+         c_pct_CreditoBancoANY = pct_CreditoBancoANY - mean(pct_CreditoBancoANY, na.rm = TRUE),
+         c_pct_CreditoIndap = pct_CreditoIndap - mean(pct_CreditoIndap, na.rm = TRUE))
+
+twfe_credit1 <- feols(Trees ~ treat:post:intensity
+                       + treat:post:intensity:`control_contest`
+                       | Year + property_ID, 
+                      data = matched_data_long
+                      , vcov = ~property_ID)
+summary(twfe_credit1)
+
+twfe_credit2 <- feols(Trees ~ treat:post:intensity
+                       + treat:post:intensity:`control_contest`
+                       + treat:post:intensity:cpov_pct_2007
+                      | Year + property_ID, 
+                      data = matched_data_long
+                      , vcov = ~property_ID)
+summary(twfe_credit2)
+
+twfe_credit3 <- feols(Trees ~ treat:post:intensity
+                       + treat:post:intensity:`control_contest`
+                       + treat:post:intensity:cpov_pct_2007
+                       + treat:post:intensity:dollars_ha
+                      | Year + property_ID, 
+                      data = matched_data_long
+                      , vcov = ~property_ID)
+summary(twfe_credit3)
+
+twfe_credit4 <- feols(Trees ~ treat:post:intensity
+                       + treat:post:intensity:`control_contest`
+                       + treat:post:intensity:cpov_pct_2007
+                       + treat:post:intensity:dollars_ha
+                       + treat:post:intensity:pct_CreditoBancoANY
+                      + treat:post:intensity:pct_CreditoIndap
+                      | Year + property_ID, 
+                      data = matched_data_long
+                      , vcov = ~property_ID)
+summary(twfe_credit4)
 
 
-comp_results <- data.frame("Model" = c("Continuous TWFE", "TWFE", "Staggered DID"),
-                           "PostxIntensity" = c(continuous_twfe_sum$coefficients, NA, NA),
-                           "se1" = c(continuous_twfe_sum$se, NA, NA),
-                           "Post" = c(NA, binary_twfe_sum$coefficients, staggeredDID_results$ATT),
-                           "se2" = c(NA, binary_twfe_sum$se, staggeredDID_results$se),
-                           "pre-treat" = trees_all, 
-                           "Nprop" = length(unique(matched_data_long$property_ID))
-)%>% 
-  mutate_at(vars(se1, se2), ~ ifelse(!is.na(.), paste0("(", round(., digits = 5), ")    "), " ")) %>%
-  mutate_at(vars(PostxIntensity, Post), ~ ifelse(!is.na(.), paste0(round(., digits = 6), "***"), " ")) %>%
-  t()%>%
-  row_to_names(row_number = 1) %>%
+models_credit = list("(1)" = twfe_credit1,
+                        "(2)" = twfe_credit2,
+                        "(3)" = twfe_credit3,
+                        "(4)" = twfe_credit4
+)
+
+
+rows <- tribble(~term, ~`(1)`, ~`(2)`, ~`(3)`, ~`(4)`,
+                'Control group', 'matched 3-to-1', 'matched 3-to-1', 'matched 3-to-1', 'matched 3-to-1'
+                , 'Pre-treat mean', as.character(trees_all), as.character(trees_all), as.character(trees_all), as.character(trees_all)
+)%>%
   as.data.frame()
 
-# comp_results <- cbind( " " = c("Post x Intensity", "Post x Intensity", "Post", "Post", "Pre-treat mean", "N properties"),
-#                       comp_results)     
+f1 <- function(x) format(round(x, 5), big.mark=",")
 
-row.names(comp_results) <- c("Post x Intensity", " ", "Post", "  ", "Pre-treat mean", "N properties")
-
-kable(comp_results,
-      format = "latex",
-      booktabs = T,
-      caption = "Estimates of the impact of Native Forest Law subsidy payments by estimator",
-     # col.names = NULL,
-      align = c("l", "c", "c", "c"),
-      label = "estimator-comp-table"
+modelsummary(models_credit,
+             output="latex",
+             title = '\\label{twfe-credit}Heterogeneous impacts of Native Forest Law subsidies.',
+             fmt = f1, # 4 digits and trailing zero
+             vcov = ~property_ID,
+             stars = c('*' = .1, '**' = .05, '***' = .01),
+             coef_rename = c("treat:post:intensity" = "Intensity",
+                             "treat:post:intensity:control_contestPequeños Propietarios" = "Intensity x Smallholder",
+                             "treat:post:intensity:dollars_ha" = "Intensity x USD per hectare",
+                             "treat:post:intensity:cpov_pct_2007" = "Intensity x Poverty %",
+                             "treat:post:intensity:pct_CreditoBancoANY" = "Intensity x Bank credit %",
+                             "treat:post:intensity:pct_LineaCredito" = "Intensity x Agribusiness credit %",
+                             "treat:post:intensity:pct_CreditoIndap" = "Intensity x INDAP credit %",
+                             "treat:post:intensity:pct_SeguroAgricola" = "Intensity x Ag. insurance %"
+                             ),
+             gof_omit = 'DF|Deviance|Adj|Within|Pseudo|AIC|BIC|Log|Year|FE|Std|RMSE'
+             , add_rows = rows
+             , notes = "Standard errors are clustered at the property level."
 )%>%
- # collapse_rows(columns = 1)%>%
-  kableExtra::row_spec(4, hline_after = TRUE)%>%
-  #add_header_above(c(" " = 1, "Outcome" = 3))%>%
-  footnote(general = "* p<0.1, ** p<0.05, *** p<0.01; standard errors clustered at property level")%>%
   kable_styling(latex_options = c("hold_position"))%>%
-  kableExtra::save_kable(here("analysis_main", "results", "estimator_comparison.tex"))
+  add_header_above(c("Outcome" = 1, "Forest" = 4)) %>%
+  kableExtra::save_kable(paste0(here("analysis_main", "results"), "/twfe_credit_table.tex"))
 
 
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-###############  Cohort-specific tree cover estimates
-#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-cohorts <- seq(2009, 2018, by = 1)
-cohort_results <- data.frame()
-for(i in cohorts){
-  this_twfe <- feols(Trees ~ treat : post : intensity| Year + property_ID, data = matched_data_long %>% filter(first.treat %in% c(0, i)))
-
-  this_summary <- summary(this_twfe, vcov = ~property_ID)
-  
-  cohort_results <- data.frame("cohort" = i, "coef" = this_summary$coefficients, "se" = this_summary$se)%>%
-    rbind(cohort_results)
-  print(i)
-  }
-
-library(rio)
-export(cohort_results, "results/cohort_results.rds")
-
-#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-###############  Comuna poverty marginal effects plots
+###############  Credit access marginal effects plots
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 library(patchwork)
 library(marginaleffects)
 me_data <- matched_data_long %>%
-  mutate(treatment = as.numeric(treat) * post * intensity,
-         log_cpov = log(cpov_pct_2007 + 0.01),
-         cpov_pct_2007 = cpov_pct_2007 / 100
+  mutate(treatment = as.numeric(treat) * post * intensity
   )
-matched_trees_cpov <- feols(Trees ~ treatment   + treatment*log_cpov
+matched_trees_credito <- feols(Trees ~ treatment*cpov_pct_2007
+                            + treatment:pct_CreditoBancoANY
+                            + treatment:pct_CreditoIndap
+                            + treatment:pct_LineaCredito
+                            + treatment:dollars_ha
                             | Year + property_ID, data = me_data %>% filter(is.finite(treatment)))
 
-min(me_data$log_cpov)
-max(me_data$log_cpov)
 
-log_cpov_ME <- marginaleffects::plot_comparisons(matched_trees_cpov, variables = "treatment", condition = list("log_cpov"))+
-#  geom_rug(aes(x = log_cpov), data = me_data) +
+credito_ME <- marginaleffects::plot_comparisons(matched_trees_credito, variables = "treatment", condition = list("pct_CreditoBancoANY"))+
   theme_minimal()+
   geom_hline(yintercept = 0)+
-  #xlab("ln(Comuna Poverty %)")+
   ylab("Expected effect of\naward on forest cover")+
   theme(axis.title.x = element_blank(),
         axis.text.x = element_blank(),
         plot.margin = unit(c(0,0,0,0), "cm"))+
-  scale_x_continuous(limits = c(1.1, 3.65), breaks = c(1, 2, 3))
-#  geom_vline(xintercept = mean(me_data$log_cpov+0.01), linetype = "dashed", color = "#1c86ee")
-  #ylim(-0.007, 0.022)
-log_cpov_ME
+  scale_x_continuous(labels = scales::label_percent(),
+                     limits = c(0.0, .25), 
+                 breaks = c(0.05, 0.15, 0.25)
+  )
+credito_ME
 
-log_cpov_density <- ggplot(me_data %>% filter(treat ==1), aes(x = log_cpov)) +
+credito_density <- ggplot(me_data %>% filter(treat ==1), aes(x = pct_CreditoBancoANY)) +
   geom_histogram(aes(y=..density..), fill = palette$light_grey, color = palette$dark) + 
-  geom_density(aes(y=..density..), bw = 0.15) +
-  theme_minimal()+theme(plot.margin = unit(c(0,0,0,0.35), "cm"))+
-  xlab("logarithm of participants' comuna-level poverty") + ylab("Density\n")+
-  scale_x_continuous(limits = c(1.1, 3.65), breaks = c(1, 2, 3)
+  geom_density(aes(y=..density..), bw = 0.015) +
+  theme_minimal()+theme(plot.margin = unit(c(0,0,0,0.45), "cm"))+
+  xlab("Comuna-level bank credit utilization (%)") + ylab("Density\n")+
+  scale_x_continuous(labels = scales::label_percent(),
+                     limits = c(0.0, .25), 
+                     breaks = c(0.05, 0.15, 0.25)
                      )
-log_cpov_density
+credito_density
 
-MEplot <- ggarrange(log_cpov_ME, log_cpov_density, ncol = 1, nrow = 2,
+credito_MEplot <- ggarrange(credito_ME, credito_density, ncol = 1, nrow = 2,
           labels = NULL#c("A", "B"),
         #  legend = "bottom", common.legend = T
           )
-ggsave(plot = MEplot, paste0(here("analysis_main", "figs"), "/Meffects_comunapov.png"), width = 7, height = 7)
+credito_MEplot
+ggsave(plot = credito_MEplot, paste0(here("analysis_main", "figs"), "/Meffects_credito.png"), width = 7, height = 7)
+ggsave(plot = credito_MEplot, paste0(here("analysis_main", "figs_pdf"), "/Meffects_credito.pdf"), width = 7, height = 7)
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+###############  Comuna poverty marginal effects plots
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+matched_trees_cpov <- feols(Trees ~ + treatment*cpov_pct_2007
+                            + treatment:dollars_ha
+                            | Year + property_ID, data = me_data %>% filter(is.finite(treatment)))
+
+
+cpov_pct_2007_ME <- marginaleffects::plot_comparisons(matched_trees_cpov, variables = "treatment", condition = list("cpov_pct_2007"))+
+  theme_minimal()+
+  geom_hline(yintercept = 0)+
+  ylab("Expected effect of\naward on forest cover")+
+  theme(axis.title.x = element_blank(),
+        axis.text.x = element_blank(),
+        plot.margin = unit(c(0,0,0,0), "cm"))+
+  scale_x_continuous(labels = scales::label_percent(),
+                     limits = c(0.03, .3714), 
+                     breaks = c(0.1, 0.2, 0.3)
+  )
+cpov_pct_2007_ME
+
+cpov_pct_2007_density <- ggplot(me_data %>% filter(treat ==1), aes(x = cpov_pct_2007)) +
+  geom_histogram(aes(y=..density..), fill = palette$light_grey, color = palette$dark) + 
+  geom_density(aes(y=..density..), bw = 0.015) +
+  theme_minimal()+
+  theme(plot.margin = unit(c(0,0,0,0.63), "cm"),
+        panel.grid.minor.y = element_blank())+
+  xlab("Comuna-level poverty (%)") + ylab("Density\n")+
+  scale_y_continuous(breaks = seq(0, 8, by = 4)) + 
+  scale_x_continuous(labels = scales::label_percent(),
+                     limits = c(0.03, .3714), 
+                     breaks = c(0.1, 0.2, 0.3)
+  )
+cpov_pct_2007_density
+
+MEplot <- ggarrange(cpov_pct_2007_ME, cpov_pct_2007_density, ncol = 1, nrow = 2,
+                    labels = NULL#c("A", "B"),
+                    #  legend = "bottom", common.legend = T
+)
+MEplot
 
 #%%%%%%%%%%%%%%%%%%%%
 #### Combining spec chart and comuna poverty marginal effects plots
@@ -468,6 +577,7 @@ schart_MEplot <- ggarrange(spec_chart, MEplot
 schart_MEplot
 
 ggsave(plot = schart_MEplot, paste0(here("analysis_main", "figs"), "/schart_ME_duo.png"), width = 10, height = 5)
+ggsave(plot = schart_MEplot, paste0(here("analysis_main", "figs_pdf"), "/schart_ME_duo.pdf"), width = 10, height = 5)
 
 
 
@@ -475,11 +585,12 @@ ggsave(plot = schart_MEplot, paste0(here("analysis_main", "figs"), "/schart_ME_d
 #### Same marginal effects plot separated by contest
 #%%%%%%%%%%%%%%%%%%%%
 
-matched_trees_cpov_contest <- feols(Trees ~ treatment*log_cpov*control_contest
-                            | Year + property_ID, data = me_data %>% filter(is.finite(treatment)))
+matched_trees_cpov_contest <- feols(Trees ~ treatment*cpov_pct_2007*control_contest
+                                    + treatment:dollars_ha
+                            | Year + property_ID, data = me_data)
 summary(matched_trees_cpov_contest, vcov = ~property_ID)
 
-log_cpov_ME <- marginaleffects::plot_comparisons(matched_trees_cpov_contest, variables = "treatment", condition = list("log_cpov", "control_contest"))+
+cpov_pct_2007_ME <- marginaleffects::plot_comparisons(matched_trees_cpov_contest, variables = "treatment", condition = list("cpov_pct_2007", "control_contest"))+
   theme_minimal()+
   geom_hline(yintercept = 0, linetype = "dashed")+
   ylab("Expected effect of\naward on forest cover")+
@@ -489,27 +600,36 @@ log_cpov_ME <- marginaleffects::plot_comparisons(matched_trees_cpov_contest, var
         legend.position = "none")+
   scale_color_manual(values = c(palette$red, palette$blue))+
   scale_fill_manual(values = c(palette$red, palette$blue))+
-  scale_x_continuous(limits = c(1.1, 3.65), breaks = c(1, 2, 3))
-log_cpov_ME
+  scale_x_continuous(labels = scales::label_percent(),
+                     limits = c(0.03, .3714), 
+                     breaks = c(0.1, 0.2, 0.3)
+  )
+cpov_pct_2007_ME
 
-log_cpov_density <- ggplot(me_data %>% filter(treat ==1), aes(x = log_cpov)) +
+cpov_pct_2007_density <- ggplot(me_data %>% filter(treat ==1), aes(x = cpov_pct_2007)) +
   geom_histogram(aes(y=..density.., fill = `Contest type`), color = palette$dark, alpha = 0.65) + 
-  geom_density(aes(y=..density.., color = `Contest type`), bw = 0.15) +
+  geom_density(aes(y=..density.., color = `Contest type`), bw = 0.01) +
   theme_minimal()+
-  theme(plot.margin = unit(c(0,0,0,0.8), "cm"),
-        legend.position = "bottom")+
-  xlab("logarithm of participants' comuna-level poverty") + ylab("Density\n")+
+  theme(plot.margin = unit(c(0,0,0,0.45), "cm"),
+        legend.position = "bottom",
+        panel.grid.minor.y = element_blank())+
+  xlab("Comuna-level poverty (%)") + ylab("Density\n")+
   scale_color_manual(values = c(palette$red, palette$blue))+
   scale_fill_manual(values = c(palette$red, palette$blue))+
-  scale_x_continuous(limits = c(1.1, 3.65), breaks = c(1, 2, 3))
-log_cpov_density
+  scale_y_continuous(breaks = seq(0, 20, by = 5)) +
+  scale_x_continuous(labels = scales::label_percent(),
+                     limits = c(0.03, .3714), 
+                     breaks = c(0.1, 0.2, 0.3)
+  )
+cpov_pct_2007_density
 
-MEplot_contest <- ggarrange(log_cpov_ME, log_cpov_density, ncol = 1, nrow = 2,
+MEplot_contest <- ggarrange(cpov_pct_2007_ME, cpov_pct_2007_density, ncol = 1, nrow = 2,
                     labels = NULL#c("A", "B")
                    # , legend = "bottom", common.legend = F
 )
 MEplot_contest
 ggsave(plot = MEplot_contest, paste0(here("analysis_main", "figs"), "/Meffects_comunapov_contest.png"), width = 7, height = 7)
+ggsave(plot = MEplot_contest, paste0(here("analysis_main", "figs_pdf"), "/Meffects_comunapov_contest.pdf"), width = 7, height = 7)
 
 
 
@@ -585,4 +705,23 @@ spec_altmatch <- dwplot(plot_models,
 spec_altmatch
 
 ggsave(plot = spec_altmatch, paste0(here("analysis_main", "figs"), "/spec_chart_altmatch.png"), width = 8, height = 5)
+ggsave(plot = spec_altmatch, paste0(here("analysis_main", "figs_pdf"), "/spec_chart_altmatch.pdf"), width = 8, height = 5)
 
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+###############  Cohort-specific tree cover estimates
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+cohorts <- seq(2009, 2018, by = 1)
+cohort_results <- data.frame()
+for(i in cohorts){
+  this_twfe <- feols(Trees ~ treat : post : intensity| Year + property_ID, data = matched_data_long %>% filter(first.treat %in% c(0, i)))
+  
+  this_summary <- summary(this_twfe, vcov = ~property_ID)
+  
+  cohort_results <- data.frame("cohort" = i, "coef" = this_summary$coefficients, "se" = this_summary$se)%>%
+    rbind(cohort_results)
+  print(i)
+}
+
+library(rio)
+export(cohort_results, "results/cohort_results.rds")

@@ -35,9 +35,7 @@ all_property_wide <- readRDS(paste0(clean_data_dir, "/all_property_share_wide.rd
 
 table(all_property_wide$first.treat)
 
-match_vars <- c(#"Trees0800", 
-                #"Grassland0800", "Crop0800", 
-                "Forest", "Plantation",
+match_vars <- c("Forest", "Plantation",
                 "Trees_baseline",
                 "Grassland_baseline", "Crop_baseline", "Shrubs_baseline", "Development_baseline", "Water_baseline",
                 "property_hectares",
@@ -143,7 +141,8 @@ matched_data_long <- matched_data_wide %>%
   pivot_longer(Trees_2000:`0_2018`)%>%
   separate(name, into = c("class", "Year"), sep = "_") %>%
   mutate(Year= as.numeric(Year),
-         property_hectares = pixels_count / 0.09 )%>%
+         subclass = as.character(subclass)
+         )%>%
   pivot_wider(values_from = value, names_from = class, names_repair = "unique", values_fn = sum)
 
 export(matched_data_long, paste0(clean_data_dir, "/matched_data_long.rds"))
@@ -242,6 +241,7 @@ for(i in 1:length(plot_vars)){
   ) + 
     xlab(this_varname) + theme(legend.position = "none") + ggtitle("") 
   ggsave(unmatched_balplot, path = "analysis_main/figs", filename = paste0("balplot_unmatched_", this_var, ".png"), width = 5, height = 2.5)
+  ggsave(unmatched_balplot, path = "analysis_main/figs_pdf", filename = paste0("balplot_unmatched_", this_var, ".pdf"), width = 5, height = 2.5)
   
   
   matched_balplot <- bal.plot(matched_diag_df, treat = matched_diag_df$treat,
@@ -257,6 +257,7 @@ for(i in 1:length(plot_vars)){
     )
   
   ggsave(matched_balplot, path = "analysis_main/figs", filename = paste0("balplot_matched_", this_var, ".png"), width = 5, height = 2.5)
+  ggsave(matched_balplot, path = "analysis_main/figs_pdf", filename = paste0("balplot_matched_", this_var, ".pdf"), width = 5, height = 2.5)
   
 }
 
@@ -269,6 +270,7 @@ unmatched_balplot <- bal.plot(unmatched_diag_df, treat = unmatched_diag_df$treat
 ) + 
   xlab("Elevation") + ggtitle("") + theme(legend.position = "bottom", legend.title = element_blank())
 ggsave(unmatched_balplot, path = "analysis_main/figs", filename = "balplot_unmatched_elev_legend.png", width = 5, height = 3.2)
+ggsave(unmatched_balplot, path = "analysis_main/figs_pdf", filename = "balplot_unmatched_elev_legend.pdf", width = 5, height = 3.2)
 
 
 matched_balplot <- bal.plot(matched_diag_df, treat = matched_diag_df$treat,
@@ -279,6 +281,7 @@ matched_balplot <- bal.plot(matched_diag_df, treat = matched_diag_df$treat,
   xlab("Elevation") + ggtitle("")+ theme(legend.position = "bottom", legend.title = element_blank())+
   ylim(layer_scales(unmatched_balplot)$y$get_limits()) 
 ggsave(matched_balplot, path = "analysis_main/figs", filename = "balplot_matched_elev_legend.png", width = 5, height = 3.2)
+ggsave(matched_balplot, path = "analysis_main/figs_pdf", filename = "balplot_matched_elev_legend.pdf", width = 5, height = 3.2)
 
 
 
@@ -421,12 +424,14 @@ ggarrange(raw_trends, raw_trends_even, ncol = 2, nrow = 1,
           labels = c("A", "B"),
           legend = "bottom", common.legend = T)
 ggsave(paste0(here("analysis_main", "figs"), "/raw_trends.png"), width = 10, height = 4)
+ggsave(paste0(here("analysis_main", "figs_pdf"), "/raw_trends.pdf"), width = 10, height = 4)
 
 library(ggpubr)
 ggarrange(raw_trends, raw_trends_even, ncol = 1, nrow = 2,
           labels = c("A", "B"),
           legend = "bottom", common.legend = T)
 ggsave(paste0(here("analysis_main", "figs"), "/raw_trends_vert.png"), width = 7, height = 9)
+ggsave(paste0(here("analysis_main", "figs_pdf"), "/raw_trends_vert.pdf"), width = 7, height = 9)
 
 
 
@@ -523,8 +528,7 @@ for(r in ratios){
     matched_data_long <- matched_data_wide %>%
       pivot_longer(Trees_2000:`0_2018`)%>%
       separate(name, into = c("class", "Year"), sep = "_") %>%
-      mutate(Year= as.numeric(Year),
-             property_hectares = pixels_count / 0.09 )%>%
+      mutate(Year= as.numeric(Year))%>%
       pivot_wider(values_from = value, names_from = class, names_repair = "unique", values_fn = sum)
     
     

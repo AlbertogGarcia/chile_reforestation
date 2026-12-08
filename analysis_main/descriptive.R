@@ -79,6 +79,8 @@ psize_density <- ggplot(data = admin_df, aes(x = rptpre_superficie_predial, colo
 psize_density
 ggsave(psize_density, path = "analysis_main/figs", filename = "psize_density.png",
        width = 6, height = 4)
+ggsave(psize_density, path = "analysis_main/figs_pdf", filename = "psize_density.pdf",
+       width = 6, height = 4)
 
 proportion_subsidy_density <- ggplot(data = admin_df, aes(x = proportion_subsidized, color = `Contest type`))+
   geom_density()+
@@ -90,11 +92,14 @@ proportion_subsidy_density <- ggplot(data = admin_df, aes(x = proportion_subsidi
 proportion_subsidy_density
 ggsave(proportion_subsidy_density, path = "analysis_main/figs", filename = "proportion_subsidy_density.png",
        width = 6, height = 4)
+ggsave(proportion_subsidy_density, path = "analysis_main/figs_pdf", filename = "proportion_subsidy_density.pdf",
+       width = 6, height = 4)
 
 ggarrange(psize_density, proportion_subsidy_density, ncol = 1, nrow = 2,
           labels = c("A", "B"),
           legend = "bottom", common.legend = T)
 ggsave(paste0(here("analysis_main", "figs"), "/density_duo.png"), width = 8, height = 9)
+ggsave(paste0(here("analysis_main", "figs_pdf"), "/density_duo.pdf"), width = 8, height = 9)
 
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 # Main summary statistics table

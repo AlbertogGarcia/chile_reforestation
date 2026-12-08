@@ -12,7 +12,7 @@ accents <- function(x){
 }
 
 
-
+dollar_per_utm <- 36679 * 0.0010274427
 
 data_enrolled <- readRDS(paste0(output_dir, "/covariates_enrolled.rds"))%>%
   mutate(treat = 1,
@@ -60,11 +60,42 @@ enrolled_data <- data_enrolled %>%
   ungroup %>%
   left_join(activity_df, by = "rptpre_id")
 
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+## Add in comuna-level poverty and 2007 AG census data
+
 comunal_pov <- readxl::read_excel(paste0(my_data_dir,"/data/analysis_lc/comunal_poverty.xlsx")
                         )%>%
   mutate(comuna = tolower(accents(comuna)))
-
 table(comunal_pov$comuna)
+
+censo2007_credito <- readRDS(paste0(output_dir, "/censo2007_credito.rds"))%>%
+  select(-c(region))
+
+comunal_pov_credit_codigoA <- comunal_pov %>%
+  inner_join(censo2007_credito, by = c("codigo" = "dir_comuna")) %>%
+  rename(comuna = comuna.x) %>%
+  select(-comuna.y, -glosa)
+
+comunal_pov_credit_codigoB <- comunal_pov %>%
+  inner_join(censo2007_credito, by = c("codigo" = "dir_comuna")) %>%
+  rename(comuna = comuna.y) %>%
+  select(-comuna.x, -glosa)
+
+comunal_pov_credit_nombre <- comunal_pov %>%
+  inner_join(censo2007_credito, by = "comuna") %>%
+  select(-glosa, -dir_comuna)
+
+comunal_pov_credit <- bind_rows(comunal_pov_credit_nombre, comunal_pov_credit_codigoA, comunal_pov_credit_codigoB) %>%
+  distinct() %>%
+  select(-c(codigo, dir_region, dir_provincia, cpov_pct_2009, cpov_index_2009, cpov_pct_2008, cpov_index_2008))%>%
+  mutate_at(vars(cpov_index_2007, cpov_pct_2007), as.numeric) %>%
+  mutate(across(contains("pct"), ~./100))
+length(unique(comunal_pov_credit$comuna))
+
+saveRDS(comunal_pov_credit, paste0(output_dir, "/comunal_pov_credit.rds"))
+
+
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 all_property_wide <- enrolled_data %>%
   bind_rows(data_neverenrolled)%>%
@@ -72,26 +103,24 @@ all_property_wide <- enrolled_data %>%
   group_by(rptpre_id, objectid, treat, ciren_region)%>%
   dplyr::mutate(property_ID = cur_group_id())%>%
   ungroup %>%
-  left_join(comunal_pov, by = c("pre_comuna" = "comuna"))%>%
-  mutate_at(vars(cpov_index_2007, cpov_pct_2007), as.numeric)
+  left_join(comunal_pov_credit, by = c("pre_comuna" = "comuna"))
  
 table(all_property_wide$first.treat)
 summary(all_property_wide$cpov_index_2007)
-
-library(rio)
-export(all_property_wide, paste0(output_dir, "/all_property_wide.rds"))
 
 all_property_share_wide <- all_property_wide %>%
   mutate(lu_pixels_count = Forest + Plantation + Urban + Water + `Snow/ice` + `No data` + `Pasture and ag` + Shrub + `Permanent bare soil` + `Temporary bare soil`)%>%
   mutate_at(vars(Trees_2000:`0_2018`), ~ . / pixels_count)%>%
   mutate_at(vars(Forest, Plantation), ~ . / lu_pixels_count)%>%
-  mutate(property_hectares = pixels_count / 0.09 ,
+  mutate(property_hectares = pixels_count / 0.09,
+         extension = ifelse(extensionista == 0 | is.na(extensionista), 0, 1),
+         dollars_ha = ifelse(treat == 1, rptpro_monto_total*dollar_per_utm/rptpre_superficie_predial, 0),
          ind_dist = unlist(ind_dist),
          natin_dist = unlist(natin_dist),
          city_dist = unlist(city_dist)
   )
 
-export(all_property_share_wide, paste0(output_dir, "/all_property_share_wide.rds"))
+saveRDS(all_property_share_wide, paste0(output_dir, "/all_property_share_wide.rds"))
 
 # property_share_long <- all_property_share_wide %>%
 #   pivot_longer(Trees_2000:`0_2018`)%>%

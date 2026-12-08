@@ -24,6 +24,8 @@ accents <- function(x){
   x <- stri_trans_general(x, id = "Latin-ASCII")
 }
 
+dollar_per_utm <- 36679 * 0.0010274427
+
 # xls files downloaded from CONAF
 #projects
 proyecto_df <- read_xlsx(paste0(my_data_dir, "/external_data/concurso_conaf/program/proyecto.xlsx"))
@@ -39,9 +41,8 @@ actividades_df <- read_xlsx(paste0(my_data_dir, "/external_data/concurso_conaf/p
 
 coordinadas_df <- read_xlsx(paste0(my_data_dir, "/external_data/concurso_conaf/program/coordinadas_predio.xlsx"))
 
-comunal_pov <- readxl::read_excel(paste0(my_data_dir,"/data/analysis_lc/comunal_poverty.xlsx")
-)%>%
-  mutate(comuna = tolower(accents(comuna)))
+# get comuna_pov and credit stats
+comunal_pov_and_credito <- readRDS(paste0(output_dir, "/comunal_pov_credit.rds"))
 
 #%%%%%%%%%%%%%%%%%%%%%%%%
 ### Combine together
@@ -62,16 +63,17 @@ property_df <- proyecto_df %>%
          indigenous = ifelse(ind_comunidad == 1 | indig_etnia == 1, 1, 0),
          extensionista = ifelse(rptpro_tipo_presenta == "Extensionista", 1, 0),
          timber = ifelse(rptpro_objetivo_manejo == "PRODUCCION MADERERA", 1, 0),
-         nontimber = ifelse(rptpro_objetivo_manejo == "PRODUCCION NO MADERERA", 1, 0))
+         nontimber = ifelse(rptpro_objetivo_manejo == "PRODUCCION NO MADERERA", 1, 0),
+         dollars_ha = rptpro_monto_total*dollar_per_utm/rptpre_superficie_predial)
 
 admin_df <- property_df %>%
   mutate(comuna = tolower(accents(rptpre_comuna))
          )%>%
-  left_join(comunal_pov, by = "comuna")
+  left_join(comunal_pov_and_credito, by = "comuna", relationship = "many-to-many")
 
 # Get specific stands added in
 rodal_admin_df <- admin_df %>%
-  left_join(rodal_df, by = c("rptpre_id"))
+  left_join(rodal_df, by = c("rptpre_id"), relationship = "many-to-many")
 
 
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -132,9 +134,9 @@ rodal_score_df <- rodal_admin_df %>%
                                   rptpro_objetivo_manejo == "PRODUCCION NO MADERERA" & !(rptro_categoria_conservacion %in% ve_nomaderera_productos_100) & !(rptro_categoria_conservacion %in% ve_nomaderera_productos_75) & !(rptro_categoria_conservacion %in% ve_nomaderera_productos_50) ~ 25
                                   ),
          ve_proteccion = case_when(rptro_bosque_quemado == "Si" ~ 100
-         )
+         ),
+         tf = tidyr::replace_na(tf, 0)
          )%>%
-  mutate_at(vars(tf), ~replace_na(., 0))%>%
   select(rptpro_id, rptpro_puntaje, rptpro_tipo_concurso, rptpro_objetivo_manejo, rptpro_superficie, rptro_id, rptro_superficie, rptro_tipo_forestal, rptro_categoria_conservacion, rptro_especie, rptro_bosque_quemado, tf, ve_ecologico, ve_productos, ve_proteccion, cpov_pct_2007)
 
 
@@ -155,7 +157,7 @@ actividades_admin_df <- rodal_score_df %>%
            rptpro_objetivo_manejo == "PRODUCCION MADERERA" & (rptro_categoria_conservacion %in% ve_maderera_50 | rptac_estado_desarrollo %in% ve_maderera_100) ~ 50,
            rptpro_objetivo_manejo == "PRODUCCION MADERERA" & (rptro_categoria_conservacion %in% ve_maderera_25 | rptac_estado_desarrollo %in% ve_maderera_100) ~ 25,
          ),
-         ve_maderera = replace_na(ve_maderera, 15)
+         ve_maderera = tidyr::replace_na(ve_maderera, 15)
   )%>%
   select(rptro_id, ve_recuperacion, ve_maderera) %>%
   group_by(rptro_id) %>%
@@ -170,7 +172,7 @@ rodal_score <- rodal_score_df %>%
                         rptpro_objetivo_manejo == "PRODUCCION MADERERA" ~ ve_maderera,
                         rptpro_objetivo_manejo == "BOSQUE PRESERVACION Y FORMACIONES XEROFITICAS DE ALTO VALOR ECOLOGICO" ~ ve_ecologico
                         ),
-         ve = replace_na(ve, 0)
+         ve = tidyr::replace_na(ve, 0)
          )%>%
   ungroup %>%
   mutate(tf_weighted = tf*(rptro_superficie/rptpro_superficie),
@@ -449,7 +451,7 @@ together_VMBSVFCIVASOB <- admin_df %>%
     between(rptpro_aporte/rptpro_monto_total, 0.2, 0.3) ~ 50,
     between(rptpro_aporte/rptpro_monto_total, 0.1, 0.2) ~ 25
   ),
-  VFCI = replace_na(VFCI, 15),
+  VFCI = tidyr::replace_na(VFCI, 15),
   VASOB = ifelse(is.na(rptpro_bono_segun_saff), 0, 100)
   )%>%
   select(rptpro_id, VMBS, VFCI, VASOB)
@@ -462,7 +464,8 @@ score_VP_together <- together_VMBSVFCIVASOB %>%
   
   
 together_score_all <- admin_df %>%
-  select(rptpro_id, rptpro_tipo_concurso, cpov_pct_2007, rptpro_puntaje, received_bonus, rptpre_superficie_predial, rptpre_superficie_bonificada, rptpro_monto_total)%>%
+  select(rptpro_id, rptpro_tipo_concurso, cpov_pct_2007, dollars_ha, pct_CreditoIndap, pct_CreditoBancoANY, pct_LineaCredito,
+         rptpro_puntaje, received_bonus, rptpre_superficie_predial, rptpre_superficie_bonificada, rptpro_monto_total)%>%
   group_by(rptpro_id)%>%
   slice_head()%>%
   ungroup %>%
@@ -564,7 +567,7 @@ score_all <- scores_all%>%
                         "combined_VT_rank_pctl"), names_to = "rank_type", values_to = "rank_pctl")
 
 
-export(scores_all, paste0(clean_data_dir, "/scores_all.rds"))
+saveRDS(scores_all, paste0(clean_data_dir, "/scores_all.rds"))
 
 score_all %>%
   filter(rank_type %in% c("real_rank_pctl", "combined_rank_pctl"))%>%
@@ -589,6 +592,7 @@ score_all %>%
                      labels = c("Actual", "Combined contests")
   )
 ggsave(paste0(here("analysis_main", "figs"), "/priority_score_smallholder.png"), width = 6, height = 7)
+ggsave(paste0(here("analysis_main", "figs_pdf"), "/priority_score_smallholder.pdf"), width = 6, height = 7)
 
 score_all %>%
   filter(rank_type %in% c("real_rank_pctl", "combined_rank_pctl"))%>%
@@ -613,6 +617,7 @@ score_all %>%
                      labels = c("Actual", "Combined contests")
   )
 ggsave(paste0(here("analysis_main", "figs"), "/priority_score_smallholder.png"), width = 6, height = 7)
+ggsave(paste0(here("analysis_main", "figs_pdf"), "/priority_score_smallholder.pdf"), width = 6, height = 7)
 
 
 priority_cpov_plot <- ggplot(score_all, 
@@ -638,6 +643,7 @@ priority_cpov_plot <- ggplot(score_all,
 priority_cpov_plot
 
 ggsave(paste0(here("analysis_main", "figs"), "/priority_score_cpov.png"), width = 6, height = 7)
+ggsave(paste0(here("analysis_main", "figs_pdf"), "/priority_score_cpov.pdf"), width = 6, height = 7)
 
 
 
@@ -648,16 +654,41 @@ ggsave(paste0(here("analysis_main", "figs"), "/priority_score_cpov.png"), width 
 ### Counterfactual impact analysis
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-alpha = -0.080739
-beta_cpov = 0.027469
-beta_small = 0.030873  
-beta_smallxlogcpov = -0.004330
+# term                                      estimate std.error statistic p.value
+# <chr>                                        <dbl>     <dbl>     <dbl>   <dbl>
+# 1 treat:post:intensity                      -0.00380   0.0410    -0.0927  0.926 
+# 2 treat:post:intensity:control_contestPequ…  0.0176    0.00851    2.06    0.0391
+# 3 treat:post:intensity:asinh(cpov_pct_2007)  0.109     0.0638     1.71    0.0876
+# 4 treat:post:intensity:asinh(dollars_ha)    -0.00267   0.00761   -0.351   0.726 
+# 5 treat:post:intensity:asinh(pct_CreditoBa… -0.300     0.139     -2.16    0.0310
+# 6 treat:post:intensity:asinh(pct_CreditoIn…  0.0558    0.0462     1.21    0.228 
+# 7 treat:post:intensity:asinh(pct_LineaCred…  0.108     0.111      0.979   0.327 
+
+beta = -0.00380
+beta_cpov = 0.109
+beta_small = 0.0176  
+beta_dollars_ha = -0.00267
+beta_CreditoBanco = -0.300
+beta_CreditoIndap = 0.0558
+beta_LineaCredito = 0.108
   
   
 scores_counterfactual <- scores_all %>%
-  mutate(log_cpov = log(cpov_pct_2007 + 0.01))%>%
-  select(Smallholder, log_cpov, intensity, real_rank_pctl, combined_rank_pctl, VT_rank_pctl, combined_VT_rank_pctl, rptpre_superficie_predial, rptpre_superficie_bonificada, rptpro_monto_total)%>%
-  mutate(treatment_effect = (alpha + beta_cpov*log_cpov + beta_small*Smallholder + beta_smallxlogcpov*Smallholder*log_cpov)*intensity
+  mutate(ihs_cpov = asinh(cpov_pct_2007),
+         ihs_dollars_ha = asinh(dollars_ha),
+         ihs_CreditoBanco = asinh(pct_CreditoBancoANY),
+         ihs_CreditoIndap = asinh(pct_CreditoIndap),
+         ihs_LineaCredito = asinh(pct_LineaCredito))%>%
+  select(Smallholder, intensity, ihs_cpov, ihs_dollars_ha, ihs_CreditoBanco, ihs_CreditoIndap, ihs_LineaCredito,
+         real_rank_pctl, combined_rank_pctl, VT_rank_pctl, combined_VT_rank_pctl, rptpre_superficie_predial, rptpre_superficie_bonificada, rptpro_monto_total)%>%
+  mutate(treatment_effect = (beta
+                             + beta_cpov*ihs_cpov
+                             + beta_small*Smallholder
+                             + beta_dollars_ha*ihs_dollars_ha
+                             + beta_CreditoBanco*ihs_CreditoBanco
+                             + beta_CreditoIndap*ihs_CreditoIndap
+                             + beta_LineaCredito*ihs_LineaCredito
+                             )*intensity
                              )%>%
   filter(rptpre_superficie_predial >= rptpre_superficie_bonificada)%>%
   pivot_longer(cols = 
@@ -691,6 +722,8 @@ counterfactual_impact_plot <- ggplot(scores_counterfactual,
 counterfactual_impact_plot
   
 ggsave(paste0(here("analysis_main", "figs"), "/counterfactual_impact_plot.png"), width = 7.5, height = 7.5)
+ggsave(paste0(here("analysis_main", "figs_pdf"), "/counterfactual_impact_plot.pdf"), width = 7.5, height = 6.5)
+
 ggsave(paste0(here("analysis_main", "figs"), "/counterfactual_impact_plot.svg"), width = 12, height = 7.5)
 
 # scores_counterfactual_binned <- scores_counterfactual %>%
@@ -748,4 +781,5 @@ ggplot(impact_counterfactual
   
 ggsave(paste0(here("analysis_main", "figs"), "/counterfactual_funding_plot.png"), width = 7.5, height = 7.5)
 ggsave(paste0(here("analysis_main", "figs"), "/counterfactual_funding_plot.svg"), width = 12, height = 7.5)
+ggsave(paste0(here("analysis_main", "figs_pdf"), "/counterfactual_funding_plot.pdf"), width = 7.5, height = 6.5)
 

@@ -90,7 +90,7 @@ proj4string(e_inset) <- "+proj=longlat +ellps=WGS84 +datum=WGS84 +no_defs"
 tmap_mode("plot")
 
 inset_map <- tm_shape(e_inset) + tm_polygons(col = palette$base, alpha = 0.5)+
-  tm_shape(araucania_properties %>% st_transform(crs = 3857)) + tm_borders(lwd = 0.4)+
+  tm_shape(araucania_properties %>% st_transform(crs = 3857)) + tm_borders(lwd = 0.25)+
   tm_shape(enrolled_properties_webmerc) + 
   tm_fill(col = "rptpro_ano",
           palette = c(palette$red, palette$blue),
@@ -99,7 +99,7 @@ inset_map <- tm_shape(e_inset) + tm_polygons(col = palette$base, alpha = 0.5)+
   tm_layout(legend.outside = FALSE,
             inner.margins = c(0,0,0,0),
             outer.margins = c(0,0,0,0))
-#inset_map
+inset_map
 
 
 
@@ -203,3 +203,18 @@ print(mini_inset, vp = viewport(0.06, 0.115, height = 0.2))
 # 3. Close the file
 dev.off()
 
+#%%%
+# Same map but as pdf
+pdf(
+  file = paste0(here("analysis_main", "figs_pdf"), "/propertymap.pdf"),
+  width = 21/2.54,
+  height = 17/2.54
+)
+
+grid.newpage()
+
+print(chile_map, vp = viewport(0.25, 0.5))
+print(inset_map, vp = viewport(0.75, 0.5))
+print(mini_inset, vp = viewport(0.06, 0.115, height = 0.2))
+
+dev.off()

@@ -20,18 +20,18 @@ admin_df <- readRDS(paste0(clean_data_dir, "/admin_df.rds")) %>%
 
 # which regions are the aplications from
 table(admin_df$rptpre_region)
+
+# ~91% are in the following 9 regions:
 nrow(subset(admin_df, rptpre_region %in% c("Región de La Araucanía", "Región de Los Lagos", "Región de Los Ríos", "Región de Ñuble", "Región de Valparaíso", "Región del Bío-Bío", "Región del Libertador General Bernardo O'Higgins", "Región del Maule", "Región Metropolitana de Santiago")))/nrow(admin_df)
 
-past_2_years <- admin_df %>% filter(rptpro_ano <= 2019)
-
 # proportion submitting management plan
-mean(past_2_years$submitted_management_plan)
+mean(admin_df$submitted_management_plan)
 
 # proportion receiving bonus
-mean(past_2_years$received_bonus)
+mean(admin_df$received_bonus)
 
 # proportion receiving bonus conditional on submitting management plan
-df_with_management_plan <- past_2_years %>% filter(submitted_management_plan == 1)
+df_with_management_plan <- admin_df %>% filter(submitted_management_plan == 1)
 mean(df_with_management_plan$received_bonus)
 
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -118,21 +118,21 @@ ggplot(data = cpov_quartile, aes(x = cpov_quartile, y = value, fill = name))+
 ### Does score predict poverty
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-score_pov <- feols(log(cpov_pct_2007 + 1) ~ log(social_puntaje + 1) + log(adjusted_puntaje + 1) 
+score_pov <- feols(asinh(cpov_pct_2007) ~ log(social_puntaje + 1) + log(adjusted_puntaje + 1) 
                       + as.factor(rptpre_region) 
                    , data = admin_df)
 
-score_pov2 <- feols(log(cpov_pct_2007 + 1) ~ log(social_puntaje + 1) + log(adjusted_puntaje + 1) 
+score_pov2 <- feols(asinh(cpov_pct_2007) ~ log(social_puntaje + 1) + log(adjusted_puntaje + 1) 
                     + timber + log(rptpro_monto_total)
                    + as.factor(rptpre_region) 
                    , data = admin_df)
 
-score_pov_smallholder <- feols(log(cpov_pct_2007 + 1) ~ log(social_puntaje + 1) + log(adjusted_puntaje + 1) 
+score_pov_smallholder <- feols(asinh(cpov_pct_2007) ~ log(social_puntaje + 1) + log(adjusted_puntaje + 1) 
                                + timber + log(rptpro_monto_total)
                                + as.factor(rptpre_region) 
                       , data = admin_df %>% filter(rptpro_tipo_concurso != "Otros Interesados"))
 
-score_pov_other <- feols(log(cpov_pct_2007 + 1) ~ log(social_puntaje + 1) + log(adjusted_puntaje + 1) 
+score_pov_other <- feols(asinh(cpov_pct_2007) ~ log(social_puntaje + 1) + log(adjusted_puntaje + 1) 
                          + timber + log(rptpro_monto_total)        
                          + as.factor(rptpre_region) 
                                , data = admin_df %>% filter(rptpro_tipo_concurso == "Otros Interesados"))
@@ -171,7 +171,7 @@ modelsummary(models,
              , notes = "Standard errors are clustered at the property level."
 )%>%
   kable_styling(latex_options = c("hold_position"))%>%
-  add_header_above(c("Outcome var." = 1, "ln(ComunaPov)" =4 ) ) %>%
+  add_header_above(c("Outcome var." = 1, "IHS(Poverty %)" =4 ) ) %>%
   kableExtra::save_kable(paste0(results_dir, "/poverty-score_assoc.tex"))
 
 
@@ -180,68 +180,95 @@ modelsummary(models,
 #### Determinants of compliance
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-compliance_mod1 <- feols(received_bonus ~ log(social_puntaje + 1) + log(adjusted_puntaje + 1) +
-                           log(cpov_pct_2007 + 1)
-                         +  smallholder 
+compliance_mod1 <- feols(received_bonus ~ log(social_puntaje) + log(adjusted_puntaje) 
+                         + log(dollars_ha)
+                         + asinh(cpov_pct_2007)
+                         +  smallholder
                        + as.factor(rptpre_region) 
                       , data = admin_df)
 summary(compliance_mod1)
 
-compliance_mod2 <- feols(received_bonus ~ log(social_puntaje + 1) + log(adjusted_puntaje + 1) +
-                               log(cpov_pct_2007 + 1)
-                         + log(social_puntaje + 1)*smallholder
+compliance_mod2 <- feols(received_bonus ~ log(social_puntaje) + log(adjusted_puntaje) 
+                         + asinh(cpov_pct_2007)
+                         + log(dollars_ha)
+                        +  smallholder*log(social_puntaje)
                          + as.factor(rptpre_region) 
                          , data = admin_df)
 
-compliance_mod3 <- feols(received_bonus ~ log(social_puntaje + 1) + log(adjusted_puntaje + 1) +
-                           log(cpov_pct_2007 + 1)
-                         + log(social_puntaje + 1)*smallholder
-                         + as.factor(rptpre_region) 
-                         + extensionista
+compliance_mod3 <- feols(received_bonus ~ log(social_puntaje) + log(adjusted_puntaje) 
+                         + asinh(cpov_pct_2007)
+                        + log(dollars_ha)
+                        + asinh(pct_CreditoBancoANY)
+                         + asinh(pct_CreditoIndap)
+                         + asinh(pct_LineaCredito)
+                         + smallholder*log(social_puntaje)
+                        + as.factor(rptpre_region) 
                          , data = admin_df)
 
-compliance_mod4 <- feols(received_bonus ~ log(social_puntaje + 1) + log(adjusted_puntaje + 1) +
-                           log(cpov_pct_2007 + 1)
-                         + log(social_puntaje + 1)*smallholder
+compliance_mod4 <- feols(received_bonus ~ log(social_puntaje) + log(adjusted_puntaje) 
+                         + asinh(cpov_pct_2007)
+                         #+ log(rptpro_monto_total)
+                         + log(dollars_ha)
+                         + asinh(pct_CreditoIndap)
+                         + asinh(pct_LineaCredito)
+                         + asinh(pct_CreditoBancoANY)
+                         + smallholder*log(social_puntaje)
+                         + asinh(pct_SeguroAgricola)
                          + as.factor(rptpre_region) 
+                         , data = admin_df)
+
+compliance_mod5 <- feols(received_bonus ~ log(social_puntaje) + log(adjusted_puntaje) 
+                         + asinh(cpov_pct_2007)
+                         #+ log(rptpro_monto_total)
+                         + log(dollars_ha)
+                         + asinh(pct_CreditoIndap)
+                         + asinh(pct_LineaCredito)
+                         + asinh(pct_CreditoBancoANY)
+                         + smallholder*log(social_puntaje)
+                         + asinh(pct_SeguroAgricola)
                          + extensionista
-                         + log(rptpro_monto_total)
+                         + as.factor(rptpre_region) 
                          , data = admin_df)
 
 models = list( "(1)" = compliance_mod1,
                "(2)" = compliance_mod2,
                "(3)" = compliance_mod3,
-               "(4)" = compliance_mod4
+               "(4)" = compliance_mod4,
+               "(5)" = compliance_mod5
 )
 
-rows <- tribble(~term, ~mod1,  ~mod2, ~mod3, ~mod4,
-                'Subsample', 'Full sample', 'Full sample', 'Full sample','Full sample', 
-                'Region FE' , 'Yes', 'Yes', 'Yes', 'Yes'
+rows <- tribble(~term, ~mod1,  ~mod2, ~mod3, ~mod4, ~mod5,
+                'Subsample', 'Full sample', 'Full sample', 'Full sample','Full sample','Full sample', 
+                'Region FE' , 'Yes', 'Yes', 'Yes', 'Yes','Yes',
 )%>%
   as.data.frame()
 
-my_coef_names <- c("log(social_puntaje + 1)"= "ln(Social score)",
-                   "log(social_puntaje + 1):smallholder" = "ln(Social score) x Smallholder",
-                   "log(adjusted_puntaje + 1)" = "ln(Project score)",
-                   "log(cpov_pct_2007 + 1)" = "ln(ComunaPov)",
+
+my_coef_names <- c("log(social_puntaje)"= "ln(Social score)",
+                   "log(social_puntaje):smallholder" = "ln(Social score) x Smallholder",
+                   "log(adjusted_puntaje)" = "ln(Project score)",
+                   "asinh(cpov_pct_2007)" = "IHS(Poverty %)",
+                   "asinh(pct_CreditoIndap)" = "IHS(INDAP credit %)",
+                   "asinh(pct_LineaCredito)" = "IHS(Agribusiness credit %)",
+                   "asinh(pct_SeguroAgricola)" = "IHS(Ag. insurance %)",
+                   "asinh(pct_CreditoBancoANY)" = "IHS(Bank credit %)",
                    "smallholder" = "Smallholder",
                    "timber" = "Timber production objective",
                    "extensionista" = "Extensionist",
-                   "extensionista:smallholder" = "Extensionist x Smallholder",
-                   "log(rptpro_monto_total)" = "ln(Subsidy amount)",
-                   "log(cpov_pct_2007 + 1):smallholder" = "ln(ComunaPov) x Smallholder"
+                   "log(dollars_ha)" = "ln(USD per hectare)",
+                   "asinh(cpov_pct_2007):smallholder" = "IHS(Poverty) x Smallholder"
 )
 
 
 modelsummary(models,
              output="latex",
              title = '\\label{compliance-determinants}Social score is negatively associated with compliance for smallholders.',
-             fmt = 5, # 4 digits and trailing zero
+             fmt = 4, # 4 digits and trailing zero
              vcov = ~rptpre_id,
              stars = c('*' = .1, '**' = .05, '***' = .01),
              coef_rename = my_coef_names,
            coef_omit = 'factor|Inter',
-             gof_omit = 'DF|Deviance|Adj|Within|Pseudo|BIC|Year|FE|Std|RMSE'
+             gof_omit = 'AIC|DF|Deviance|Adj|Within|Pseudo|BIC|Year|FE|Std|RMSE'
              , add_rows = rows
              , notes = "Standard errors are clustered at the property level."
 )%>%
@@ -253,19 +280,27 @@ modelsummary(models,
 # simpler table for slides
 
 slides_mod1 <- feols(received_bonus ~ log(social_puntaje + 1) + log(adjusted_puntaje + 1) 
+                     + asinh(pct_CreditoIndap)
+                     + asinh(pct_CreditoBancoANY) 
                      + as.factor(rptpre_region) 
                      , data = admin_df)
 
 slides_mod2 <- feols(received_bonus ~ log(social_puntaje + 1)*smallholder + log(adjusted_puntaje + 1)
-                      + as.factor(rptpre_region) 
+                     + asinh(pct_CreditoIndap)
+                     + asinh(pct_CreditoBancoANY)  
+                     + as.factor(rptpre_region) 
                          , data = admin_df)
 
-slides_mod3 <- feols(received_bonus ~ log(social_puntaje + 1) + log(adjusted_puntaje + 1) 
-                         + as.factor(rptpre_region) 
-                         , data = small_df)
+slides_mod3 <- feols(received_bonus ~ log(social_puntaje + 1)*smallholder + log(adjusted_puntaje + 1) 
+                     + asinh(pct_CreditoIndap)
+                     + asinh(pct_CreditoBancoANY) 
+                     + asinh(pct_SeguroAgricola)
+                     + extensionista
+                     + as.factor(rptpre_region) 
+                         , data = admin_df)
 
 
-models = list( "(1)" = slides_mod1,
+slide_models = list( "(1)" = slides_mod1,
                "(2)" = slides_mod2,
                "(3)" = slides_mod3
 )
@@ -277,16 +312,20 @@ rows <- tribble(~term, ~mod1,  ~mod2, ~mod3,
   as.data.frame()
 
 my_coef_names <- c("log(social_puntaje + 1)"= "ln(Social score)",
-                   "log(cpov_pct_2007 + 1)" = "ln(ComunaPov)",
                    "log(adjusted_puntaje + 1)" = "ln(Project score)",
                    "smallholder" = "Smallholder",
+                   "extensionista" = "Extensionist",
+                   "asinh(cpov_pct_2007)" = "IHS(Poverty)",
+                   "asinh(pct_CreditoIndap)" = "IHS(INDAP credit)",
+                   "asinh(pct_LineaCredito)" = "IHS(Agribusiness credit)",
+                   "asinh(pct_SeguroAgricola)" = "IHS(Ag. insurance)",
+                   "asinh(pct_CreditoBancoANY)" = "IHS(Bank credit)",
                    "log(social_puntaje + 1):smallholder" = "ln(Social score) x Smallholder",
-                   "log(rptpro_monto_total)" = "ln(Subsidy amount)",
-                   "log(cpov_pct_2007 + 1):smallholder" = "ln(ComunaPov) x Smallholder"
+                   "log(rptpro_monto_total)" = "ln(Subsidy amount)"
 )
 
 
-modelsummary(models,
+modelsummary(slide_models,
              output="latex",
              title = 'Social score is negatively associated with compliance for smallholders',
              fmt = 3, # 4 digits and trailing zero

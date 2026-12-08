@@ -25,7 +25,7 @@ dollar_per_utm <- 36679 * 0.0010274427
 matched_data_long <- readRDS(paste0(clean_data_dir, "/matched_data_long.rds"))%>%
   mutate(post = ifelse(treat == 1 & Year >= first.treat, 1, 0),
          dollars = ifelse(treat == 1, rptpro_monto_total*dollar_per_utm, 0),
-         dollars_ha = ifelse(treat == 1, dollars/rptpre_superficie_predial, 0))
+         dollars_ha = ifelse(treat == 1, dollars/rptpre_superficie_predial/100, 0))
 
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 ##### Trees
@@ -38,56 +38,47 @@ summary(twfe_trees_smallholder, vcov = ~property_ID)
 twfe_trees_other <- feols(Trees ~ treat : post : dollars_ha| Year + property_ID, data = matched_data_long %>% filter(control_contest == "Otros Interesados"))
 summary(twfe_trees_other, vcov = ~property_ID)
 
-twfe_trees_contests <- feols(Trees ~ treat:post:dollars_ha + treat:post:dollars_ha:`control_contest` | Year + property_ID, data = matched_data_long)
-summary(twfe_trees_contests, vcov = ~property_ID)
-
-#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-##### Grassland
-
-twfe_grassland_all <- feols(Grassland ~ treat : post : dollars_ha| Year + property_ID, data = matched_data_long)
-summary(twfe_grassland_all, vcov = ~property_ID)
-
-twfe_grassland_smallholder <- feols(Grassland ~ treat : post : dollars_ha| Year + property_ID, data = matched_data_long %>% filter(control_contest != "Otros Interesados"))
-summary(twfe_grassland_smallholder, vcov = ~property_ID)
-
-twfe_grassland_other <- feols(Grassland ~ treat : post : dollars_ha| Year + property_ID, data = matched_data_long %>% filter(control_contest == "Otros Interesados"))
-summary(twfe_grassland_other, vcov = ~property_ID)
-
-twfe_grassland_contests <- feols(Grassland ~ treat : post : dollars_ha * control_contest
-                                 | Year + property_ID, 
-                                 data = matched_data_long)
-summary(twfe_grassland_contests, vcov = ~property_ID)
-#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-##### Crop
-
-twfe_crop_all <- feols(Crop ~ treat : post : dollars_ha| Year + property_ID, data = matched_data_long)
-summary(twfe_crop_all, vcov = ~property_ID)
-
-twfe_crop_smallholder <- feols(Crop ~ treat : post : dollars_ha| Year + property_ID, data = matched_data_long %>% filter(control_contest != "Otros Interesados"))
-summary(twfe_crop_smallholder, vcov = ~property_ID)
-
-twfe_crop_other <- feols(Crop ~ treat : post : dollars_ha| Year + property_ID, data = matched_data_long %>% filter(control_contest == "Otros Interesados"))
-summary(twfe_crop_other, vcov = ~property_ID)
-
-twfe_crop_contests <- feols(Crop ~ treat : post : dollars_ha * control_contest
-                            | Year + property_ID, 
-                            data = matched_data_long)
-summary(twfe_crop_contests, vcov = ~property_ID)
+twfe_trees_pov <- feols(Trees ~ treat:post:dollars_ha + treat:post:dollars_ha:asinh(cpov_pct_2007)| Year + property_ID, data = matched_data_long)
+summary(twfe_trees_pov, vcov = ~property_ID)
 
 
-#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-##### Jointly testing whether smallholders are distinct from other interested
+#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+###############  regression table for smallholders and other interested parties
 
-matched_data_longer <- matched_data_long %>%
-  mutate(treated = treat*post*dollars_ha) %>%
-  pivot_longer(cols = c("Trees", "Grassland", "Crop"), names_to = "LU_outcome", values_to = "y")
+models_dollars = list("(1)" = twfe_trees_all,
+                      "(2)" = twfe_trees_smallholder,
+                      "(3)" = twfe_trees_other,
+                      "(4)" = twfe_trees_pov
+)
 
-est <- feols(y ~ LU_outcome + LU_outcome:(treated * control_contest) | Year + property_ID, 
+trees_smallholder <- round(mean(subset(matched_data_long, Year < first.treat & treat == 1 & control_contest != "Otros Interesados")$Trees, na.rm = T)  , digits = 3)
+trees_other <- round(mean(subset(matched_data_long, Year < first.treat & treat == 1 & control_contest == "Otros Interesados")$Trees, na.rm = T)  , digits = 3)
+trees_all <- round(mean(subset(matched_data_long, Year < first.treat & treat == 1 )$Trees, na.rm = T)  , digits = 3)
+rows <- tribble(~term, ~`(1)`, ~`(2)`, ~`(3)`, ~`(4)`,
+                'Contest', 'All', 'Smallholder', 'Other interested', 'All',
+                'Control group', 'matched 3-to-1', 'matched 3-to-1', 'matched 3-to-1', 'matched 3-to-1'
+                #, 'Pre-treat mean', as.character(trees_all), as.character(trees_smallholder), as.character(trees_other), as.character(trees_all)
+)%>%
+  as.data.frame()
+
+f1 <- function(x) format(round(x, 7), big.mark=",")
+#options("modelsummary_format_numeric_latex" = "plain")
+
+modelsummary(models_dollars,
+             output="latex",
+             title = '\\label{tab:twfe-dollars-ha}Estimates of subsidy impact on tree cover using alternate dollars per hectare continuous treatment definition.',
+             fmt = f1, # 4 digits and trailing zero
              vcov = ~property_ID,
-             data = matched_data_longer)
-coef(est)
-linearHypothesis(est, c(
-  "LU_outcomeTrees:treated:control_contestPequeños Propietarios = 0",
-  "LU_outcomeGrassland:treated:control_contestPequeños Propietarios = 0",
-  "LU_outcomeCrop:treated:control_contestPequeños Propietarios = 0"
-))
+             stars = c('*' = .1, '**' = .05, '***' = .01),
+             coef_rename = c("treat:post:dollars_ha" = "USD hundreds per hectare",
+                             "treat:post:dollars_ha:asinh(cpov_pct_2007)" = "USD hundreds per hectare x IHS(Poverty %)"
+                             ),
+             gof_omit = 'DF|Deviance|Adj|Within|Pseudo|AIC|BIC|Log|Year|FE|Std|RMSE'
+             , add_rows = rows
+             , notes = "Standard errors are clustered at the property level."
+)%>%
+  kable_styling(latex_options = c("hold_position"))%>%
+  #add_header_above(c("Contest" = 1, "All" = 2, "Smallholders" = 1, "Other Interested Parties" = 1))%>%
+  add_header_above(c("Outcome" = 1, "Forest" = 4))%>%
+  kableExtra::save_kable(paste0(here("analysis_main", "results"), "/twfe_dollars_table.tex"))
+

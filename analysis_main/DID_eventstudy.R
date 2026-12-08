@@ -21,7 +21,9 @@ palette <- list("white" = "#FAFAFA",
                 "brown" = "#613104")
 
 
-matched_data_long <- readRDS(paste0(clean_data_dir, "/matched_data_long.rds"))
+matched_data_long <- readRDS(paste0(clean_data_dir, "/matched_data_long.rds")) %>%
+  mutate(intensity = ifelse(treat == 1, rptpre_superficie_bonificada/rptpre_superficie_predial, 0)) %>%
+  group_by(subclass, control_contest) %>% filter(!max(intensity, na.rm = T)>1) %>% ungroup
 
 set.seed(0331)
 ovr_results <- data.frame()
@@ -43,6 +45,7 @@ did_trees <- att_gt(yname="Trees",
 )
 did.ovr <- aggte(did_trees, type="simple")
 did.ovr
+did.ovr$overall.att
 did.es <- aggte(did_trees, type="dynamic", min_e = -15)
 ggdid(did.es)
 
@@ -202,12 +205,14 @@ ggarrange(smallholder_trees_plot, other_trees_plot, ncol = 2, nrow = 1,
           labels = c("A", "B"),
           legend = "bottom", common.legend = T)
 ggsave(paste0(here("analysis_main", "figs"), "/eventstudy_horiz_duo.png"), width = 12, height = 5)
+ggsave(paste0(here("analysis_main", "figs_pdf"), "/eventstudy_horiz_duo.pdf"), width = 12, height = 5)
 
 
 ggarrange(smallholder_trees_plot, other_trees_plot, ncol = 1, nrow = 2,
           labels = c("A", "B"),
           legend = "bottom", common.legend = T)
 ggsave(paste0(here("analysis_main", "figs"), "/eventstudy_vert_duo.png"), width = 5.5, height = 8)
+ggsave(paste0(here("analysis_main", "figs_pdf"), "/eventstudy_vert_duo.pdf"), width = 5.5, height = 8)
 
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 #### Other Land Cover Types
@@ -345,14 +350,15 @@ grass_plot2
 
 
 
-eventstudy_trio <- ggarrange(trees_plot + ylim(-0.0248, 0.0273)
-                             , grass_plot + ylim(-0.0248, 0.0273)
-                             , crop_plot + ylim(-0.0248, 0.0273)
+eventstudy_trio <- ggarrange(trees_plot + ylim(-0.02518, 0.0256)
+                             , grass_plot + ylim(-0.02518, 0.0256)
+                             , crop_plot + ylim(-0.02518, 0.0256)
                              , ncol = 3, nrow = 1
                              # labels = c("A", "B", "C"),
 )
 eventstudy_trio
 ggsave(plot = eventstudy_trio, paste0(here("analysis_main", "figs"), "/eventstudy_trio.png"), width = 15, height = 5)
+ggsave(plot = eventstudy_trio, paste0(here("analysis_main", "figs_pdf"), "/eventstudy_trio.pdf"), width = 15, height = 5)
 
 
 # continuous_Crop = -0.003435449
@@ -363,9 +369,9 @@ ggsave(plot = eventstudy_trio, paste0(here("analysis_main", "figs"), "/eventstud
 # se_continuous_Grassland = 0.005269988
 
 
-eventstudy_trio2 <- ggarrange(trees_plot2 + ylim(-0.0248, 0.0273)
-                             , grass_plot2 + ylim(-0.0248, 0.0273)
-                             , crop_plot2 + ylim(-0.0248, 0.0273)
+eventstudy_trio2 <- ggarrange(trees_plot2 + ylim(-0.02518, 0.0256)
+                             , grass_plot2 + ylim(-0.02518, 0.0256)
+                             , crop_plot2 + ylim(-0.02518, 0.0256)
                              , ncol = 3, nrow = 1
                              , legend = "none"
                              # labels = c("A", "B", "C"),
@@ -383,9 +389,9 @@ eventstudy_quad <- ggarrange(eventstudy_trio
 
 eventstudy_quad
 
-eventstudy_quad <- ggarrange(trees_plot + ylim(-0.0248, 0.0273)
-                             , grass_plot + ylim(-0.0248, 0.0273)
-                             , crop_plot + ylim(-0.0248, 0.0273)
+eventstudy_quad <- ggarrange(trees_plot + ylim(-0.02518, 0.0256)
+                             , grass_plot + ylim(-0.02518, 0.0256)
+                             , crop_plot + ylim(-0.02518, 0.0256)
                              , spec_chart_ovr
                              , ncol = 4, nrow = 1
                              , widths = c(1.4, 4/3, 4/3, 0.9)
@@ -395,36 +401,8 @@ eventstudy_quad <- ggarrange(trees_plot + ylim(-0.0248, 0.0273)
 
 eventstudy_quad
 ggsave(paste0(here("analysis_main", "figs"), "/eventstudy_quad.png"), width = 15, height = 5)
+ggsave(paste0(here("analysis_main", "figs_pdf"), "/eventstudy_quad.pdf"), width = 15, height = 5)
 
-#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-#### Use noncompliers as control group
-#%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-matched_noncomplier_data_long <- readRDS(paste0(clean_data_dir, "/matched_noncomplier_data_long.rds"))%>%
-  filter(first.treat > 0)%>%
-  mutate(treat = 0,
-         first.treat = 0)
-
-matched_data_long_ncControl <- matched_data_long %>%
-  filter(first.treat > 0)%>%
-  bind_rows(matched_noncomplier_data_long)
-
-######## noncompliers as control
-did_ncControl <- att_gt(yname="Trees",
-                        tname="Year",
-                        idname="property_ID",
-                        gname="first.treat",
-                        control_group = "notyettreated",
-                        xformla= ~ ind_dist + natin_dist + city_dist + elev + pop + Forest + Plantation + Grassland_baseline + Crop_baseline + Trees_trend + Trees0800
-                        , 
-                        base_period = "universal",
-                        data= matched_data_long_ncControl, 
-                        clustervars = "property_ID"
-)
-did.ovr <- aggte(did_ncControl, type="simple")
-did.ovr
-did.es <- aggte(did_ncControl, type="dynamic", min_e = -15)
-ggdid(did.es)
 
 
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -562,8 +540,7 @@ dose_plot <- ggplot(dose_es_plot_df, aes(x = e, y = ATT, color = dose)) +
 dose_plot
 
 ggsave(paste0(here("analysis_main", "figs"), "/eventstudy_dose_quartile.png"), width = 7, height = 7)
-
-
+ggsave(paste0(here("analysis_main", "figs_pdf"), "/eventstudy_dose_quartile.pdf"), width = 7, height = 7)
 
 
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -606,4 +583,5 @@ treatment_trees_plot <- ggplot(data = treatment_trends ,
 treatment_trees_plot
 
 ggsave(paste0(here("analysis_main", "figs"), "/PO_trends.png"), width = 7, height = 6)
+ggsave(paste0(here("analysis_main", "figs_pdf"), "/PO_trends.pdf"), width = 7, height = 6)
 

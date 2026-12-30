@@ -16,14 +16,11 @@ if (packageVersion("exactextractr") < "0.9.1") {
   stop("Please update exactextractr: install.packages('exactextractr')")
 }
 
-#my_data_dir <- here::here("remote")
-#my_data_dir <- here::here("chile_reforestation")
+my_data_dir <- here::here("remote")
+
 rm(list = setdiff(ls(), "my_data_dir"))
 
 output_dir <- file.path(my_data_dir, "data", "native_forest_law", "cleaned_output")
-
-landcover_2021_dir <- "C:\\Users\\AG2964\\Dropbox (YSE)\\chile_landcover"
-landcover_2021_dir <- here::here("chile_landcover")
 
 select <- dplyr::select
 
@@ -191,66 +188,3 @@ covariates_enrolled <- readRDS(paste0(output_dir, "/extracted_lu2001_enrolled.rd
 export(covariates_enrolled, paste0(output_dir, "/covariates_enrolled.rds"))
 
 
-
-
-
-# 
-# 
-# 
-# 
-# 
-# 
-# 
-# 
-# 
-# 
-# 
-# 
-# 
-# 
-# 
-# 
-# 
-# 
-# 
-# #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-# #### Read in 2021 landcover raster
-# #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-# landcover_2021_rast <- terra::rast(paste0(landcover_2021_dir, "/2021_chile_mosaic-001.tif"))
-# 
-# #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-# #### Read in enrolled property boundaries
-# #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-# 
-# enrolled_properties.vec <- enrolled_properties %>%
-#   terra::vect()
-#   
-# #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-# #### Get Native Forest polygons within enrolled properties
-# #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-# 
-# # limit landcover raster to native forest
-# nativeforest_rast <- ifel(landcover_2021_rast == 6, 6, NA)%>%
-#   terra::trim() # remove NAs
-# 
-# # get only part of raster that intersects with property boundaries
-# nativeforest_enrolled <- nativeforest_rast %>%
-#   terra::project(terra::crs(enrolled_properties.vec)) %>%
-#   terra::mask(enrolled_properties.vec) %>%
-#   terra::as.polygons(dissolve = TRUE, na.rm = TRUE) %>%
-#   terra::intersect(enrolled_properties.vec)
-# 
-# nativeforest2021_enrolled.sf <- nativeforest_enrolled %>%
-#   st_as_sf()%>%
-#   group_by(rptpre_id, pre_comuna, ROL)%>%
-#   mutate(nf_poly_id = cur_group_id())%>%
-#   ungroup %>%
-#   mutate(nf_poly_area = st_area(.))
-# 
-# st_write(nativeforest2021_enrolled.sf, 
-#          paste0(output_dir, "/nativeforest2021_enrolled.shp"),
-#          driver = "ESRI Shapefile")
-# 
-# 
-# 
-# 

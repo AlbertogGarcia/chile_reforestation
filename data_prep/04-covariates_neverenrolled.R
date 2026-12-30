@@ -30,15 +30,15 @@ select <- dplyr::select
 ciren_path <- file.path(my_data_dir, "external_data", "ciren_simef", "PROPIEDADES_RURALES")
 file_list <- list.files(ciren_path, pattern = "\\.shp$", full.names = TRUE)
 
-roi <- c("ARAUCANÍA", "MAULE", "LOS_RÍOS", "LOS_LAGOS", "O_HIGGINS", "BIOBÍO")
-
-roi <- c(
-  "ARAUCANÍA",
-  "BIOBÍO",
-  "LOS_RÍOS",
-  "METROPOLITANA",
-  "MAULE", "LOS_LAGOS", "O_HIGGINS"
-)
+# roi <- c("ARAUCANÍA", "MAULE", "LOS_RÍOS", "LOS_LAGOS", "O_HIGGINS", "BIOBÍO")
+# 
+# roi <- c(
+#   "ARAUCANÍA",
+#   "BIOBÍO",
+#   "LOS_RÍOS",
+#   "METROPOLITANA",
+#   "MAULE", "LOS_LAGOS", "O_HIGGINS"
+# )
 
 # file_list_roi <- file_list[vapply(file_list, function(x) {
 #   any(str_detect(

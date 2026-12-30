@@ -7,7 +7,7 @@ library(stringdist)
 library(rio)
 source(here::here("data_prep", "crs_clean_fcn.R"))
 
-my_data_dir <- here::here("remote")
+#my_data_dir <- here::here("remote")
 clean_data_dir <- here::here(my_data_dir, "data", "native_forest_law", "cleaned_output")
 
 
@@ -30,9 +30,9 @@ property_df <- readRDS(paste0(clean_data_dir, "/property_df.rds"))
 
 # create list of all files with .shp extension in PROPIEDADES_RURALES folder
 file_list <- list.files(paste0(my_data_dir, "/external_data/ciren_simef/PROPIEDADES_RURALES"), 
-                        pattern = "*shp", full.names = TRUE)
+                        pattern = "\\.shp$", full.names = TRUE)
 # read in all files in the list using read_sf
-shapefile_list <- lapply(file_list, st_read)
+shapefile_list <- lapply(file_list, st_read, quiet = TRUE)
 
 # bind rows into df, then to sf object
 propiedadesrurales_ciren <- st_make_valid(

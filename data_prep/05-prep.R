@@ -2,8 +2,10 @@ library(tidyverse)
 library(stringi)
 library(readxl)
 
-my_data_dir <- here::here("remote")
-output_dir <- here::here(my_data_dir, "data", "native_forest_law", "cleaned_output")
+#my_data_dir <- here::here("remote")
+rm(list = setdiff(ls(), "my_data_dir"))
+
+output_dir <- file.path(my_data_dir, "data", "native_forest_law", "cleaned_output")
 
 select <- dplyr::select
 
@@ -18,7 +20,7 @@ data_enrolled <- readRDS(paste0(output_dir, "/covariates_enrolled.rds"))%>%
   mutate(treat = 1,
          pre_comuna = accents(tolower(pre_comuna)))
 
-data_neverenrolled <- readRDS(paste0(output_dir, "/covariates_neverenrolled.rds"))%>%
+data_neverenrolled <- readRDS(paste0(output_dir, "/covariates_neverenrolled2.rds"))%>%
   mutate(treat = 0,
          first.treat = 0,
          pre_comuna = accents(tolower(desccomu)))%>% 
@@ -99,8 +101,8 @@ saveRDS(comunal_pov_credit, paste0(output_dir, "/comunal_pov_credit.rds"))
 
 all_property_wide <- enrolled_data %>%
   bind_rows(data_neverenrolled)%>%
-  select(- c(Trees_1999:`0_1999`))%>%
-  group_by(rptpre_id, objectid, treat, ciren_region)%>%
+  select(-ends_with("_1999"))%>%
+  group_by(treat, ID)%>%
   dplyr::mutate(property_ID = cur_group_id())%>%
   ungroup %>%
   left_join(comunal_pov_credit, by = c("pre_comuna" = "comuna"))
@@ -110,7 +112,7 @@ summary(all_property_wide$cpov_index_2007)
 
 all_property_share_wide <- all_property_wide %>%
   mutate(lu_pixels_count = Forest + Plantation + Urban + Water + `Snow/ice` + `No data` + `Pasture and ag` + Shrub + `Permanent bare soil` + `Temporary bare soil`)%>%
-  mutate_at(vars(Trees_2000:`0_2018`), ~ . / pixels_count)%>%
+  mutate_at(vars(Crop_2000:`Wetland_2018`), ~ . / pixels_count)%>%
   mutate_at(vars(Forest, Plantation), ~ . / lu_pixels_count)%>%
   mutate(property_hectares = pixels_count / 0.09,
          extension = ifelse(extensionista == 0 | is.na(extensionista), 0, 1),
@@ -120,10 +122,21 @@ all_property_share_wide <- all_property_wide %>%
          city_dist = unlist(city_dist)
   )
 
-saveRDS(all_property_share_wide, paste0(output_dir, "/all_property_share_wide.rds"))
+saveRDS(all_property_share_wide, paste0(output_dir, "/all_property_share_wide2.rds"))
 
-# property_share_long <- all_property_share_wide %>%
-#   pivot_longer(Trees_2000:`0_2018`)%>%
-#   separate(name, into = c("class", "Year"), sep = "_") %>%
-#   pivot_wider(values_from = value, names_from = class, names_repair = "unique", values_fn = sum)
 
+
+# Find possible region columns
+names(all_property_share_wide)[
+  grepl("regi", names(all_property_share_wide), ignore.case = TRUE)
+]
+
+# Check completeness by treatment status
+all_property_share_wide %>%
+  sf::st_drop_geometry() %>%
+  group_by(treat) %>%
+  summarise(
+    n = n(),
+    ciren_region_missing = sum(is.na(ciren_region)),
+    regidere_missing = sum(is.na(regidere))
+  )

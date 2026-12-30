@@ -148,7 +148,9 @@ property_df <- proyecto_df %>%
   full_join(propietario_df, by = "rptpre_id")%>%
   mutate(`Contest type` = ifelse(rptpro_tipo_concurso == "Otros Interesados", "Other interested", "Smallholder"),
          received_bonus = as.numeric(ifelse(rptpro_tiene_bonificacion_saff == "No" | is.na(rptpro_tiene_bonificacion_saff) , 0, 1)),
-         submitted_management_plan = as.numeric(ifelse(rptpro_tiene_plan_saff == "No" | is.na(rptpro_tiene_plan_saff), 0, 1))
+         submitted_management_plan = as.numeric(
+           !is.na(readr::parse_number(as.character(rptpro_plan_segun_saff)))
+         )
   )%>%
   separate(rptpre_rol, into = c("rol1", "rol2", "additional_props"), remove = F)%>%
   mutate(ROL = paste0(rol1, "-", rol2),
@@ -1549,14 +1551,19 @@ ggsave(paste0(here("analysis_main", "figs_pdf"), "/priority_score_smallholder.pd
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 ## 9. Predict conditional and expected realized treatment effects
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
+# treat:post:intensity                                      -0.020631
+# treat:post:intensity:control_contestPequeños Propietarios  0.015007
+# treat:post:intensity:cpov_pct_2007                         0.106957
+# treat:post:intensity:dollars_ha                            0.000048
+# treat:post:intensity:pct_CreditoBancoANY                  -0.236005
+# treat:post:intensity:pct_CreditoIndap                      0.073716
 # These coefficients come from the treatment-effect heterogeneity model
-beta <- -2.388789e-02#-0.005415#
-beta_small <- 0.015233
-beta_cpov <- 1.3886e-01
-beta_dollars_ha <- 6.014211e-05
-beta_CreditoBanco <- -2.272500e-01
-beta_CreditoIndap <- 5.384332e-02
+beta <- -0.020631
+beta_small <- 0.015007
+beta_cpov <- 0.106957
+beta_dollars_ha <- 0.000048
+beta_CreditoBanco <- -0.236005
+beta_CreditoIndap <- 0.073716
 
 scores_all <- scores_all %>%
   filter(is.finite(dollars_ha))

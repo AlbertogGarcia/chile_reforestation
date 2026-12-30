@@ -38,7 +38,9 @@ property_df <- proyecto_df %>%
   full_join(propietario_df, by = "rptpre_id")%>%
   mutate(`Contest type` = ifelse(rptpro_tipo_concurso == "Otros Interesados", "Other interested", "Smallholder"),
          received_bonus = as.numeric(ifelse(rptpro_tiene_bonificacion_saff == "No" | is.na(rptpro_tiene_bonificacion_saff) , 0, 1)),
-         submitted_management_plan = as.numeric(ifelse(rptpro_tiene_plan_saff == "No" | is.na(rptpro_tiene_plan_saff), 0, 1))
+         submitted_management_plan = as.numeric(
+           !is.na(readr::parse_number(as.character(rptpro_plan_segun_saff)))
+         )
   )%>%
   separate(rptpre_rol, into = c("rol1", "rol2", "additional_props"), remove = F)%>%
   mutate(ROL = paste0(rol1, "-", rol2),

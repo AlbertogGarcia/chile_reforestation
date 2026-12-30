@@ -16,10 +16,10 @@ palette <- list("white" = "#FAFAFA",
                 "dark_green" = "#496F5D",
                 "gold" = "#DAA520")
 
-my_data_dir <- here::here("remote")
+#my_data_dir <- here::here("remote")
 clean_data_dir <- here::here(my_data_dir, "data", "native_forest_law", "cleaned_output")
 
-all_property_wide <- readRDS(paste0(clean_data_dir, "/all_property_share_wide.rds"))%>%
+all_property_wide <- readRDS(paste0(clean_data_dir, "/all_property_share_wide2.rds"))%>%
   filter(pixels_count != 0)%>%
   mutate(Trees_baseline = Trees_2000,
          Crop_baseline = Crop_2000,
@@ -52,11 +52,11 @@ enrolled_wide <- all_property_wide %>%
   filter(treat != 0)
 
 complier_pool_wide <- all_property_wide %>%
-  filter(treat == 0 | submitted_management_plan == 1)%>%
+  filter(treat == 0 | received_bonus == 1)%>%
   drop_na(match_vars)
 
 noncomplier_pool_wide <- all_property_wide %>%
-  filter(treat == 0 | submitted_management_plan != 1)%>%
+  filter(treat == 0 | received_bonus != 1)%>%
   drop_na(match_vars)
 
 
@@ -135,17 +135,17 @@ matched_data_wide <- matched_compliercohorts %>%
   ungroup()%>%
   left_join(complier_pool_wide, by = c("property_ID", "treat"))
 
-export(matched_data_wide, paste0(clean_data_dir, "/matched_data_wide.rds"))
+export(matched_data_wide, paste0(clean_data_dir, "/matched_data_wide2.rds"))
 
 matched_data_long <- matched_data_wide %>%
-  pivot_longer(Trees_2000:`0_2018`)%>%
+  pivot_longer(Crop_2000:`Wetland_2018`)%>%
   separate(name, into = c("class", "Year"), sep = "_") %>%
   mutate(Year= as.numeric(Year),
          subclass = as.character(subclass)
          )%>%
   pivot_wider(values_from = value, names_from = class, names_repair = "unique", values_fn = sum)
 
-export(matched_data_long, paste0(clean_data_dir, "/matched_data_long.rds"))
+export(matched_data_long, paste0(clean_data_dir, "/matched_data_long2.rds"))
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 ### Matching diagnostics
 
@@ -354,16 +354,16 @@ matched_noncomplier_data_wide <- matched_noncompliercohorts %>%
   ungroup()%>%
   left_join(noncomplier_pool_wide, by = c("property_ID", "treat"))
 
-export(matched_noncomplier_data_wide, paste0(clean_data_dir, "/matched_noncomplier_data_wide.rds"))
+export(matched_noncomplier_data_wide, paste0(clean_data_dir, "/matched_noncomplier_data_wide2.rds"))
 
 matched_noncomplier_data_long <- matched_noncomplier_data_wide %>%
-  pivot_longer(Trees_2000:`0_2018`)%>%
+  pivot_longer(Crop_2000:`Wetland_2018`)%>%
   separate(name, into = c("class", "Year"), sep = "_") %>%
   mutate(Year= as.numeric(Year),
          property_hectares = pixels_count / 0.09 )%>%
   pivot_wider(values_from = value, names_from = class, names_repair = "unique", values_fn = sum)
 
-export(matched_noncomplier_data_long, paste0(clean_data_dir, "/matched_noncomplier_data_long.rds"))
+export(matched_noncomplier_data_long, paste0(clean_data_dir, "/matched_noncomplier_data_long2.rds"))
 
 
 #%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
